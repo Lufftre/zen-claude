@@ -116,6 +116,8 @@ function statusText() {
 async function onRequest(ws, data) {
   let msg;
   try { msg = JSON.parse(data); } catch { return; }
+  if (msg.type === 'sessionsEnded') return sessionsEnded(msg.sessions);
+  if (msg.type === 'sessionsAlive') return sessionsAlive(msg.sessions);
   const { id, method, params = {}, session } = msg;
   const entry = { time: Date.now(), method, summary: summarize(method, params), ok: null };
   state.activity.unshift(entry);
@@ -251,6 +253,7 @@ function sessionFor(s) {
   if (!s?.id) return null;
   let sess = sessions.get(s.id);
   if (!sess) sessions.set(s.id, (sess = { id: s.id, own: !!s.ownWindow, windowId: null, name: null }));
+  sessionsAlive([s.id]);
   // The hub only sends this Zen the calls of sessions with a window of their own.
   if (agentsZen) sess.own = true;
   if (s.label !== sess.label || !!s.terminal !== sess.terminal) {
@@ -259,6 +262,35 @@ function sessionFor(s) {
     nameWindow(sess);
   }
   return sess;
+}
+
+// When a Claude session closes, its window goes too. Its MCP server also goes away when Claude Code restarts it or the
+// conversation is resumed straight after quitting, so the window stays a while for the session to come back to.
+const SESSION_GRACE_MS = 15_000;
+
+function sessionsEnded(ids = []) {
+  for (const id of ids) {
+    const sess = sessions.get(id);
+    if (!sess) continue;
+    clearTimeout(sess.ending);
+    sess.ending = setTimeout(() => endSession(sess), SESSION_GRACE_MS);
+  }
+}
+
+function sessionsAlive(ids = []) {
+  for (const id of ids) {
+    const sess = sessions.get(id);
+    if (!sess?.ending) continue;
+    clearTimeout(sess.ending);
+    sess.ending = null;
+  }
+}
+
+async function endSession(sess) {
+  if (sessions.get(sess.id) !== sess) return;
+  sessions.delete(sess.id);
+  if (sess.own && sess.windowId != null) await browser.windows.remove(sess.windowId).catch(() => {});
+  updateDockBadge();
 }
 
 // Name the window after its session, so the user can tell whose it is: in its title (Window menu, Cmd-`, Mission
@@ -694,7 +726,7 @@ async function selfUpdate({ xpi }) {
   if (!browser.trustedInput?.installXpi) throw new Error('Updating needs the trustedInput experiment.');
   if (updating) return { text: 'Already updating.' };
   updating = true;
-  const handoff = { time: Date.now(), from: VERSION, sessions: [...sessions.values()].map(({ creating, ...s }) => s) };
+  const handoff = { time: Date.now(), from: VERSION, sessions: [...sessions.values()].map(({ creating, ending, ...s }) => s) };
   await browser.storage.local.set({ handoff });
   // Answer first: the install shuts this page down.
   setTimeout(() => browser.trustedInput.installXpi(xpi).catch(async (err) => {

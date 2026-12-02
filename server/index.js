@@ -174,7 +174,15 @@ class Bridge {
       log('peer connected');
       ws.on('message', (data) => this.#onPeerMessage(ws, data));
       ws.on('close', () => {
-        for (const [id, peer] of this.peerSessions) if (peer === ws) this.peerSessions.delete(id);
+        const ended = [];
+        for (const [id, peer] of this.peerSessions) {
+          if (peer !== ws) continue;
+          this.peerSessions.delete(id);
+          ended.push(id);
+        }
+        // Its Claude session closed, or is restarting: the extensions close its window unless it is back soon. A hub
+        // stepping down drops its peers without them going anywhere, so it says nothing.
+        if (this.mode === 'hub' && ended.length) this.#tellBrowsers({ type: 'sessionsEnded', sessions: ended });
       });
     } else {
       ws.close(4003, 'forbidden');
@@ -190,6 +198,8 @@ class Bridge {
       // First browser wins; others back off and retry until it disconnects.
       if (this.#open(role) && this.browsers[role] !== ws) return ws.close(4001, 'another browser is connected');
       this.browsers[role] = ws;
+      // An extension that heard a session end keeps its window for a while in case it comes back, as after a restart.
+      ws.send(JSON.stringify({ type: 'sessionsAlive', sessions: [SESSION.id, ...this.peerSessions.keys()] }));
       return log(`extension in the ${role} Zen connected:`, msg.version, msg.browser || '');
     }
     // A link to an agent's window opened in the user's Zen; the window is in agent Zen.
@@ -217,13 +227,33 @@ class Bridge {
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
     if (msg.session?.id) this.peerSessions.set(msg.session.id, peer);
-    if (msg.type === 'hello') return;
+    if (msg.type === 'hello') {
+      if (msg.session?.id) this.#tellBrowsers({ type: 'sessionsAlive', sessions: [msg.session.id] });
+      return;
+    }
     this.#target(msg).then((target) => {
       if (!this.#open(target)) return peer.send(JSON.stringify({ id: msg.id, error: notConnected(target) }));
       const id = `r${this.nextId++}`;
       this.relayed.set(id, { peer, originalId: msg.id });
       this.browsers[target].send(JSON.stringify({ ...msg, id }));
     });
+  }
+
+  // Session news for the extensions, in whichever Zens are connected; nothing is started for it.
+  #tellBrowsers(msg) {
+    const data = JSON.stringify(msg);
+    return Promise.all(Object.keys(this.browsers).filter((role) => this.#open(role)).map((role) =>
+      new Promise((resolve) => this.browsers[role].send(data, () => resolve()))));
+  }
+
+  // This Claude session is closing. A peer's hub notices its socket close; a hub tells the extensions itself, before
+  // the process exits and takes the port with it.
+  async end() {
+    if (this.mode !== 'hub') return;
+    await Promise.race([
+      this.#tellBrowsers({ type: 'sessionsEnded', sessions: [SESSION.id] }),
+      new Promise((r) => setTimeout(r, 500)),
+    ]);
   }
 
   #open(role) {
@@ -514,7 +544,10 @@ function toContent(result) {
 }
 
 // The WebSocket server would otherwise keep the process alive after Claude Code goes away.
-const shutdown = () => process.exit(0);
+let ending = null;
+const shutdown = () => {
+  ending ??= bridge.end().catch(() => {}).finally(() => process.exit(0));
+};
 process.stdin.on('end', shutdown);
 process.stdin.on('close', shutdown);
 server.onclose = shutdown;

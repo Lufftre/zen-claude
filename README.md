@@ -78,6 +78,8 @@ it.
   without your Zen coming forward first. Started by such a link, Zen Agents opens agent Zen's profile.
 - A session keeps its window across a restart or resume of its conversation: it's known by Claude Code's session id,
   and whether it has a window of its own is kept in `$TMPDIR/zen-claude-sessions/`.
+- Closing a session closes its window, 15 seconds after its MCP server goes away, so a restart or a resume straight
+  after quitting finds the window still there. A session resumed later gets a new window on its first call.
 - `ZEN_CLAUDE_AGENT_ZEN=0` keeps sessions' windows in your Zen, as before. So does agent Zen failing to start, which
   the hub logs.
 - `node test/agent-zen.mjs` checks it end to end, with its own hub on port 8799 and a throwaway profile, so it leaves
