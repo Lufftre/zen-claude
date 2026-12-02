@@ -65,7 +65,8 @@ it.
   `tabs_context` are agent Zen's; your tabs are out of its reach until `session_window` with `close: true`, which
   puts it back in your Zen. Marks (`get_marked_areas`, `resolve_marks`) always come from your Zen.
 - The profile is `~/Library/Application Support/zen/Profiles/claude-agents` (`ZEN_CLAUDE_AGENT_PROFILE` to move it).
-  It isn't signed in anywhere you are; sign in there once if agents need a site, or have them use your window.
+  It isn't signed in anywhere you are. Sessions are told to ask you to sign in there when a site needs it, rather
+  than use your window; the login is kept for later sessions.
 - The first start builds the extension from this checkout into the profile; after that it updates itself like
   yours.
 - `Zen Agents.app` lives in `~/Library/Application Support/zen-claude/` (`ZEN_CLAUDE_AGENTS_APP` to move it). It's a
@@ -77,6 +78,8 @@ it.
   without your Zen coming forward first. Started by such a link, Zen Agents opens agent Zen's profile.
 - A session keeps its window across a restart or resume of its conversation: it's known by Claude Code's session id,
   and whether it has a window of its own is kept in `$TMPDIR/zen-claude-sessions/`.
+- Closing a session closes its window, 15 seconds after its MCP server goes away, so a restart or a resume straight
+  after quitting finds the window still there. A session resumed later gets a new window on its first call.
 - `ZEN_CLAUDE_AGENT_ZEN=0` keeps sessions' windows in your Zen, as before. So does agent Zen failing to start, which
   the hub logs.
 - `node test/agent-zen.mjs` checks it end to end, with its own hub on port 8799 and a throwaway profile, so it leaves
