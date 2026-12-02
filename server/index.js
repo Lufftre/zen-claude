@@ -440,7 +440,9 @@ const WINDOW_INSTRUCTIONS = {
 }[process.env.ZEN_CLAUDE_WINDOW] ??
   'For work of your own, such as testing an app, research or filling in forms, call session_window first, so you ' +
   'work in a window of your own and do not switch tabs in the window the user is looking at. Use the user\'s ' +
-  'window only when they point you at a page they have open, have marked something, or ask you to. ';
+  'window only when they point you at a page they have open, have marked something, or ask you to. A site needing ' +
+  'a login is no reason to use the user\'s window: open it in yours and ask the user to sign in there; the login ' +
+  'is kept for later sessions. ';
 
 const bridge = new Bridge();
 // Bind early so the extension can connect before the first tool call.

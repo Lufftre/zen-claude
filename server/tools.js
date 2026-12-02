@@ -30,7 +30,8 @@ export const TOOLS = [
       "pass name to choose it. close: true closes the window and goes back to sharing the user's focused window. " +
       "On macOS the window usually opens in agent Zen, a second Zen with its own profile (not signed in where the " +
       "user is): while this session has a window there, tab IDs and tabs_context are agent Zen's, and the user's " +
-      "tabs are out of reach until close: true.",
+      "tabs are out of reach until close: true. If a site there needs a login, ask the user to sign in in that window " +
+      "rather than switching to theirs; agent Zen keeps the login for later sessions.",
     inputSchema: {
       type: 'object',
       properties: {
